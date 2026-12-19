@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Warehouse Line-out 3D</title>
+<meta name="claude:search" content="An interactive 3D model of a pre-engineered warehouse with an attached office block, built from a ground-floor line-out plan. Orbit, zoom and switch between aerial, road, plan and interior views, with every grid line and dimension from the drawing shown in feet and inches. Looks like a clean architectural study model on concrete-grey ground with a safety-yellow accent. Also: 3D floor plan, building model viewer, PEB shed visualisation.">
+<meta name="description" content="Interactive 3D warehouse model: 18,850 sq. ft. with office, labour room and dock cut. Every dimension from the line-out plan.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Warehouse line-out, in 3D">
+<meta property="og:description" content="Interactive 3D model: 18,850 sq. ft. warehouse with office, labour room and dock cut. Tap to orbit, zoom and see every dimension.">
+<meta name="theme-color" content="#111111">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: exact and calm, an architect's study model; numbers from the drawing, nothing decorative
+   IDEA: a white-card site model on a concrete table, dimensions pencilled onto the ground like the CAD sheet
+   PICTURE: the live 3D model fills the whole screen; the UI floats on its edges
+   COLOUR and TYPE: concrete grey, black, one safety-yellow accent; Hanken Grotesk throughout
+   LAYOUT: full-bleed canvas, title card top-left, view and layer bar along the bottom */
+:root{color-scheme:light dark;--bg:light-dark(#e7e6e2,#151618);--ink:light-dark(#111,#f1f0ec);--card:light-dark(rgba(255,255,255,.92),rgba(26,27,29,.92));--line:light-dark(rgba(0,0,0,.12),rgba(255,255,255,.14));--mute:light-dark(#57574f,#a6a5a0);--acc:#ffe600}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 8px 30px rgba(0,0,0,.08)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0;background:linear-gradient(180deg,light-dark(#dfe2e4,#1b1d21) 0%,light-dark(#eeece7,#121315) 70%)}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+.css2d{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lb{font:600 11px/1 "Hanken Grotesk",system-ui,sans-serif;padding:4px 6px;border-radius:5px;white-space:nowrap;transition:opacity .2s}
+.dim{background:#fff;color:#111;border:1px solid rgba(0,0,0,.28)}
+.room{background:rgba(17,17,17,.8);color:#fff}
+.big{font-size:13px;background:#111;color:#ffe600;padding:7px 10px;text-align:center;line-height:1.25}
+.road{background:transparent;color:#2a2a2a;font-size:13px;letter-spacing:.02em}
+.asm{background:#ffe600;color:#111}
+.bub{width:24px;height:24px;border-radius:50%;border:1.5px solid #111;background:#fff;color:#111;display:grid;place-items:center;padding:0;font:700 11px/1 "Hanken Grotesk",sans-serif}
+#loader{position:fixed;inset:0;display:grid;place-items:center;font-weight:600;color:var(--mute);pointer-events:none}
+</style>
+<div id="stage"></div>
+<div id="loader">Building the model from the drawing…</div>
+
+<style>
+.head{position:fixed;top:12px;left:12px;max-width:min(380px,calc(100% - 24px));padding:12px 14px}
+.head h1{margin:0;font-size:19px;line-height:1.15;font-weight:700}
+.head p{margin:4px 0 0;font-size:13px;color:var(--mute)}
+.head .row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:transparent;border-radius:999px;min-height:36px;padding:0 12px;font-size:13px;font-weight:600;cursor:pointer}
+.chip:focus-visible,.bar button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#info{position:fixed;top:12px;left:12px;width:min(420px,calc(100% - 24px));max-height:calc(100% - 110px);overflow:auto;padding:16px 18px;z-index:5}
+#info h2{margin:0 0 6px;font-size:17px}
+#info h3{margin:14px 0 4px;font-size:13px}
+#info ul{margin:0;padding-left:18px;font-size:13.5px}
+#info li{margin:3px 0}
+#info .x{float:right}
+</style>
+<header class="card head" id="head">
+  <h1>Warehouse line-out, in 3D</h1>
+  <p>Ground floor · 18,850 sq. ft. (with office) · grids 1–8 × A–I · on the 12 m road and Canal Road</p>
+  <div class="row"><button class="chip" id="infoBtn" aria-expanded="false" aria-controls="info">Heights &amp; assumptions</button><span class="hint" style="font-size:12px;color:var(--mute)">Drag to orbit · pinch to zoom · two fingers to pan</span></div>
+</header>
+<section id="info" class="card" hidden>
+  <button class="chip x" id="infoClose">Close</button>
+  <h2>How this model was built</h2>
+  <ul>
+    <li>Every wall, column, shutter, room, step and dimension is traced from the AutoCAD line-out PDF.</li>
+    <li>The model is pinned to the figures written on the drawing, so each one measures exactly in 3D: grids 1–8 (20'-9" … 133'-2"), grids A–I (16'-2", 20'-10" … 162'-1"), 103'-10" and 134'-3" across the warehouse, 147'-5" deep, the 26'-3" × 14'-4" office, the 4' passage, the 2'-6" stair, 2'-11", 6'-11", and the bore at 69'-1" from the boundary and 6' from grid A.</li>
+    <li>S3 has a dock cut inside: a flat pit at road level, 17'-0" wide (scaled) from grid C to the front wall. It has straight vertical edges, safety-striped nosing, a steel lip plate and dock bumpers, so trucks reverse in with the bed at the warehouse floor.</li>
+  </ul>
+  <h3>Not on the plan, so assumed</h3>
+  <ul>
+    <li>Floor level +2'-6" (0.76 m) above the road, which also sets the dock-cut depth. The plinth, office and steps follow the same level.</li>
+    <li>PEB eave 29'-6" (9.0 m) on the west wall. Roof slope 1:10 with the ridge on grid 4 (ridge about 35'-11"). The Canal Road side eave drops to about 28'-8" at grid B because that span is wider.</li>
+    <li>Brick dado to 10'-0" with profiled metal cladding above.</li>
+    <li>Office ceiling 10'-0" with an RCC slab. Window sills at 3'-0" and heads at 7'-0".</li>
+    <li>The labour room is on the first floor over the office. The line-out only shows the ground floor, so it's drawn on the office's footprint (26'-3" × 14'-4" inside) with a 10'-0" ceiling. Its door opens from the terrace, which the stair in the 4' passage reaches, and its windows face the road and the east. The rest of the office roof is an open terrace with a 3' parapet.</li>
+    <li>Shutter heights 14' for S1 and S2, and 16' for S3. Their widths aren't dimensioned, so they're scaled from the drawing and rounded to 12'-0", 12'-0" and 15'-0".</li>
+    <li>The dashed outlines on the drawing are shown as two parked cars and a 40' truck in the dock cut.</li>
+  </ul>
+</section>
+
+<style>
+.bar{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;padding:6px;max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none}
+.bar::-webkit-scrollbar{display:none}
+.bar .grp{display:flex;gap:4px;flex:none}
+.bar .sep{width:1px;align-self:stretch;background:var(--line);flex:none;margin:4px 2px}
+.bar button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:transparent;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;flex:none}
+.bar [data-view][aria-pressed=true]{background:#111;color:var(--acc)}
+:root[data-theme=dark] .bar [data-view][aria-pressed=true]{background:var(--acc);color:#111}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .bar [data-view][aria-pressed=true]{background:var(--acc);color:#111}}
+.bar [data-t]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;border:1.5px solid currentColor;vertical-align:1px}
+.bar [data-t][aria-pressed=true]::before{background:var(--acc);border-color:#111}
+.bar [data-t][aria-pressed=false]{color:var(--mute)}
+.bar .s{display:none}@media(max-width:600px){.bar .l{display:none}.bar .s{display:inline}}
+@media(max-width:600px){.bar{left:8px;right:8px;transform:none;max-width:none;bottom:8px;flex-wrap:wrap;gap:2px}.bar .grp{flex:1 1 100%;justify-content:space-between}.bar .sep{flex-basis:100%;height:1px;margin:2px 0}.bar button{padding:0 8px;font-size:13.5px;flex:1}.head{top:8px;left:8px;right:8px;max-width:none;padding:10px 12px}.head h1{font-size:17px}.head .hint{display:none}.head p{font-size:12.5px}}
+</style>
+<nav class="bar card" aria-label="Model controls">
+  <div class="grp" role="group" aria-label="Camera view">
+    <button data-view="aerial" aria-pressed="true">Aerial</button>
+    <button data-view="road" aria-pressed="false">Road</button>
+    <button data-view="plan" aria-pressed="false">Plan</button>
+    <button data-view="inside" aria-pressed="false">Inside</button>
+    <button data-view="dock" aria-pressed="false">Dock</button>
+  </div>
+  <span class="sep"></span>
+  <div class="grp" role="group" aria-label="Layers">
+    <button data-t="dims" aria-pressed="true"><span class="l">Dimensions</span><span class="s">Dims</span></button>
+    <button data-t="labels" aria-pressed="true">Labels</button>
+    <button data-t="roof" aria-pressed="true">Roof</button>
+    <button data-t="upper" aria-pressed="true">1st floor</button>
+    <button data-t="vehicles" aria-pressed="true"><span class="l">Vehicles</span><span class="s">Cars</span></button>
+  </div>
+</nav>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script>
+window.addEventListener('error',e=>{const l=document.getElementById('loader');if(l&&l.style.display!=='none')l.textContent='The 3D viewer could not start: '+(e.message||'unknown error');});
+{
+  const ib=document.getElementById('infoBtn'),inf=document.getElementById('info'),hd=document.getElementById('head');
+  const open=o=>{inf.hidden=!o;hd.style.visibility=o?'hidden':'visible';ib.setAttribute('aria-expanded',o)};
+  ib.onclick=()=>open(true);document.getElementById('infoClose').onclick=()=>open(false);
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {CSS2DRenderer,CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+/* ---------- drawing → world (metres). x east, z south (+z toward the 12 m road), y up ---------- */
+const IN=0.0254;
+/* Plan points → inches, pinned so every written dimension is exact (grid 1 / grid A = 0, north = +y). */
+const AX=[[276.8,-83],[287.9,-66],[299.4,-48],[318.8,-18],[324.5,-9],[330.3,0],[447.9,183],[490.25,249],[650.2,498],[810.15,747],[970.1,996],[1119.8,1229],[1178.35,1320],[1356.9,1598]];
+const AY=[[448.6,1963],[454.3,1954],[459.85,1945],[620.65,1695],[781.45,1445],[942.25,1195],[1103.05,945],[1263.85,695],[1424.65,444],[1585.45,194],[1591.2,185],[1597.1,176],[1707.2,4],[1710.2,0],[1713,-5]];
+function pw(A){const f=A.slice().sort((p,q)=>p[0]-q[0]),n=f.length;return v=>{let i=0;if(v>=f[n-1][0])i=n-2;else if(v>f[0][0])while(v>f[i+1][0])i++;const[a,b]=f[i],[c,d]=f[i+1];return b+(v-a)*(d-b)/(c-a);};}
+const mapX=pw(AX),invX=pw(AX.map(([a,b])=>[b,a])),mapY=pw(AY),invY=pw(AY.map(([a,b])=>[b,a]));
+const X=x=>mapX(x)*IN, Z=y=>-mapY(y)*IN;
+const W=(xi,yi,h=0)=>new THREE.Vector3(xi*IN,h,-yi*IN);
+const V=([x,y],h=0)=>new THREE.Vector3(X(x),h,Z(y));
+const FFL=0.762,DADO=3.05,EAVE=9.0,SL=0.1,OFF=FFL+3.05;
+const XW=X(318.8),XR=X(810.15),HR=EAVE+SL*(XR-XW);
+const h=x=>x<=XR?EAVE+SL*(x-XW):HR-SL*(x-XR);
+/* Canal Road wall: inner face 103'-10" (north) and 134'-3" (south) from the west inner face, 9" thick */
+const K=(1602-1237)/(1954-185),inIn=yi=>1237+(1954-yi)*K,outIn=yi=>inIn(yi)+9*Math.hypot(1,K);
+const sIn=y=>invX(inIn(mapY(y))),sOut=y=>invX(outIn(mapY(y))),yAtIn=x=>invY(1954-(mapX(x)-1237)/K);
+/* shutters: drawn centres, widths 12'-0" / 15'-0"; dock cut 17'-0" wide from grid C to the front face */
+const cen=(a,b)=>(mapX(a)+mapX(b))/2,ctr=(a,b,w)=>[invX(cen(a,b)-w/2),invX(cen(a,b)+w/2)];
+const [S1a,S1b]=ctr(686.8,779.7,144),[S2a,S2b]=ctr(843.9,936.4,144),[S3a,S3b]=ctr(1200,1315.7,180),[DKa,DKb]=ctr(1184.1,1314.4,204),DKy=1424.65;
+const GX={1:330.3,2:490.25,3:650.2,4:810.15,5:970.1,6:1119.8,7:1178.35,8:1356.9};
+const GY={A:1710.2,B:1585.45,C:1424.65,D:1263.85,E:1103.05,F:942.25,G:781.45,H:620.65,I:459.85};
+
+const stage=document.getElementById('stage');
+const coarse=matchMedia('(pointer:coarse)').matches;
+const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,coarse?1.75:2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+stage.appendChild(renderer.domElement);
+const css=new CSS2DRenderer();css.domElement.className='css2d';stage.appendChild(css.domElement);
+const scene=new THREE.Scene();
+const pm=new THREE.PMREMGenerator(renderer);
+scene.environment=pm.fromScene(new RoomEnvironment(),0.04).texture;
+const camera=new THREE.PerspectiveCamera(40,1,0.1,900);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.dampingFactor=0.08;controls.maxDistance=260;controls.minDistance=1.5;controls.maxPolarAngle=Math.PI*0.495;
+
+/* ---------- light ---------- */
+scene.add(new THREE.HemisphereLight(0xffffff,0x9a9080,0.8),new THREE.AmbientLight(0xffffff,0.35));
+const sun=new THREE.DirectionalLight(0xfff4e2,2.6);
+sun.position.set(-18,62,38);sun.target.position.set(20,0,-22);scene.add(sun,sun.target);
+sun.castShadow=true;sun.shadow.mapSize.set(coarse?1536:2048,coarse?1536:2048);
+Object.assign(sun.shadow.camera,{left:-60,right:60,top:60,bottom:-60,near:1,far:220});
+sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.03;
+
+/* ---------- textures ---------- */
+const aniso=renderer.capabilities.getMaxAnisotropy();
+function ctex(w,hh,draw,rep){const c=document.createElement('canvas');c.width=w;c.height=hh;draw(c.getContext('2d'),w,hh);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=aniso;if(rep)t.repeat.set(rep[0],rep[1]);return t;}
+const rib=ctex(256,8,(g,w,hh)=>{const p=w/4;for(let i=0;i<4;i++){const x=i*p,gr=g.createLinearGradient(x,0,x+p,0);[[0,'#dcdcdc'],[.1,'#b3b3b3'],[.18,'#fff'],[.36,'#f3f3f3'],[.44,'#c4c4c4'],[.52,'#e8e8e8'],[1,'#e2e2e2']].forEach(s=>gr.addColorStop(...s));g.fillStyle=gr;g.fillRect(x,0,p,hh);}});
+const slat=ctex(4,64,(g,w,hh)=>{for(let i=0;i<2;i++){const y=i*32,gr=g.createLinearGradient(0,y,0,y+32);gr.addColorStop(0,'#f4f4f4');gr.addColorStop(.7,'#d0d0d0');gr.addColorStop(1,'#9a9a9a');g.fillStyle=gr;g.fillRect(0,y,w,32);}},[1,5]);
+function noise(base,amp,rep,joint){return ctex(256,256,(g,w,hh)=>{g.fillStyle=base;g.fillRect(0,0,w,hh);const id=g.getImageData(0,0,w,hh),d=id.data;for(let i=0;i<d.length;i+=4){const r=(Math.random()-.5)*amp;d[i]+=r;d[i+1]+=r;d[i+2]+=r;}g.putImageData(id,0,0);if(joint){g.strokeStyle='rgba(0,0,0,.09)';g.lineWidth=2;g.strokeRect(1,1,w-2,hh-2);}},rep);}
+const tConc=noise('#d4d4d4',16,[0.25,0.25],true),tGround=noise('#cfcfcf',34,[1/6,1/6]),tPave=noise('#d0d0d0',22,[0.5,0.5],true),tRoad=noise('#c8c8c8',30,[1/3,1/3]);
+
+/* ---------- materials ---------- */
+const M=(o)=>new THREE.MeshStandardMaterial(Object.assign({side:THREE.DoubleSide},o));
+const mClad=M({color:0xe6e4de,map:rib,metalness:.35,roughness:.5});
+const mRoof=M({color:0xd5d8da,map:rib,metalness:.3,roughness:.45});
+const mMason=M({color:0xcdc6b9,roughness:.92});
+const mPlaster=M({color:0xf2f0eb,roughness:.88});
+const mSlab=M({color:0xd8d4cc,roughness:.9});
+const mSteel=M({color:0x2e3135,metalness:.55,roughness:.45});
+const mPurlin=M({color:0x8b9096,metalness:.6,roughness:.4});
+const mFloor=M({color:0xc4c0b8,map:tConc,roughness:.78});
+const mPlinth=M({color:0xbdb8ae,map:tConc,roughness:.85});
+const mGround=M({color:0xcbb895,map:tGround,roughness:1});
+const mPave=M({color:0xbcb6aa,map:tPave,roughness:.95});
+const mRoad=M({color:0xa3a29d,map:tRoad,roughness:.95});
+const mComp=M({color:0xd9d2c5,roughness:.9});
+const mGlass=M({color:0x3f5563,metalness:.3,roughness:.08,transparent:true,opacity:.6});
+const mFrame=M({color:0x24262a,metalness:.4,roughness:.5});
+const mWood=M({color:0x8a6a4f,roughness:.7});
+const mWhite=M({color:0xf7f7f5,roughness:.3});
+const mShut=M({color:0xa7acb1,map:slat,metalness:.5,roughness:.45});
+const mHaz=M({color:0xffffff,roughness:.6,map:ctex(64,64,(g,w,hh)=>{g.fillStyle='#ffd400';g.fillRect(0,0,w,hh);g.fillStyle='#161616';for(let i=-2;i<4;i++){g.beginPath();g.moveTo(i*32,0);g.lineTo(i*32+16,0);g.lineTo(i*32+16+64,64);g.lineTo(i*32+64,64);g.fill();}},[2.5,2.5])});
+const mStair=M({color:0xc9c4ba,roughness:.85});
+
+const G={build:new THREE.Group(),roof:new THREE.Group(),up:new THREE.Group(),dims:new THREE.Group(),veh:new THREE.Group()};
+Object.values(G).forEach(g=>scene.add(g));
+const add=(m,g=G.build)=>{g.add(m);return m};
+
+/* prism from a convex footprint [[x,z]…] with per-corner bottom/top heights; UVs in metres */
+function prism(fp,yb,yt,mat,shadow=true){
+  const n=fp.length,B=i=>Array.isArray(yb)?yb[i]:yb,T=i=>Array.isArray(yt)?yt[i]:yt,P=[],U=[];
+  const v=(x,y,z,u,w)=>{P.push(x,y,z);U.push(u,w)};let acc=0;
+  for(let i=0;i<n;i++){const j=(i+1)%n,a=fp[i],b=fp[j],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    v(a[0],B(i),a[1],acc,B(i));v(b[0],B(j),b[1],acc+L,B(j));v(b[0],T(j),b[1],acc+L,T(j));
+    v(a[0],B(i),a[1],acc,B(i));v(b[0],T(j),b[1],acc+L,T(j));v(a[0],T(i),a[1],acc,T(i));acc+=L;}
+  for(let k=1;k<n-1;k++){for(const i of [0,k,k+1])v(fp[i][0],T(i),fp[i][1],fp[i][0],fp[i][1]);for(const i of [0,k+1,k])v(fp[i][0],B(i),fp[i][1],fp[i][0],fp[i][1]);}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.computeVertexNormals();
+  const m=new THREE.Mesh(g,mat);m.castShadow=shadow;m.receiveShadow=true;return m;}
+const rp=(x0,y0,x1,y1)=>[[X(x0),Z(y0)],[X(x1),Z(y0)],[X(x1),Z(y1)],[X(x0),Z(y1)]];
+const pp=a=>a.map(([x,y])=>[X(x),Z(y)]);
+const box=(w,hh,d,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,hh,d),mat);m.castShadow=m.receiveShadow=true;return m};
+function slab(pts,y0,y1,mat,shadow=true){const s=new THREE.Shape(pts.map(([x,y])=>new THREE.Vector2(X(x),-Z(y))));const g=new THREE.ExtrudeGeometry(s,{depth:y1-y0,bevelEnabled:false,curveSegments:1});g.rotateX(-Math.PI/2);g.translate(0,y0,0);const m=new THREE.Mesh(g,mat);m.receiveShadow=true;m.castShadow=shadow;return m;}
+function bar(a,b,r,mat){const d=b.clone().sub(a),m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),10),mat);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());m.castShadow=true;return m;}
+const arc=(cx,cy,rx,ry,a0,a1,n=14)=>Array.from({length:n+1},(_,i)=>{const t=a0+(a1-a0)*i/n;return[cx+rx*Math.cos(t),cy+ry*Math.sin(t)]});
+
+/* ---------- site: ground, road, plot paving ---------- */
+{const g=new THREE.Mesh(new THREE.PlaneGeometry(700,700),mGround);g.rotation.x=-Math.PI/2;g.position.set(20,-0.02,-20);g.receiveShadow=true;add(g);}
+const SE=sOut(1597.1),NE=sOut(448.6);
+const plot=[[276.8,1713],[287.9,448.6],[NE,448.6],[SE,1597.1],...arc(1243.9,1597.1,SE-1243.9,115.9,0,Math.PI/2),[276.8,1713]];
+plot.pop();add(slab(plot,-0.01,0.03,mPave,false));
+const canal=y=>1269+(y-372.6)*0.21047;
+const road=[[40,1713],[1243.9,1713],...arc(1243.9,1597.1,SE-1243.9,115.9,Math.PI/2,0),[NE,448.6],[NE-21.9,372.6],[NE-100.4,100],[canal(100),100],[canal(2300),2300],[1364.1,2300],[1364.1,2161.5],...arc(1244,2161.5,120.1,140,0,-Math.PI/2),[40,2021.5]];
+add(slab(road,-0.01,0.02,mRoad,false));
+{ // road centre lines
+  const mk=(pts)=>{const g=new THREE.BufferGeometry().setFromPoints(pts);const l=new THREE.Line(g,new THREE.LineDashedMaterial({color:0xfafafa,dashSize:3,gapSize:3}));l.computeLineDistances();add(l)};
+  mk([V([40,1867.3],.03),V([1244,1867.3],.03)]);
+  const c=[];for(let y=120;y<=1560;y+=40)c.push(V([(sOut(y)+canal(y))/2,y],.03));mk(c);
+}
+/* compound wall on the west boundary (4' passage) */
+add(prism(pp([[287.9,448.6],[276.8,1713],[271,1713],[282.1,448.6]]),0,1.8,mComp));
+add(prism(rp(282.1,448.6,318.8,454.3),0,1.8,mComp));
+
+/* ---------- warehouse floor, ramp, plinth, steps ---------- */
+add(slab([[324.5,454.3],[sIn(454.3),454.3],[sOut(1597.1),1597.1],[DKb,1597.1],[DKb,DKy],[DKa,DKy],[DKa,1597.1],[318.8,1597.1]],0,FFL,mFloor));
+/* dock cut: flat pit at road level, vertical edges, safety-striped nosing, bumpers and lip plate */
+add(prism(rp(DKa,DKy,DKb,1597.1),0,.03,mPlinth));
+{const xa=X(DKa),xb=X(DKb),zn=Z(DKy),zs=Z(1591.2),t=.22;
+ [[[xa-t,zn-t],[xa,zn-t],[xa,zs],[xa-t,zs]],[[xb,zn-t],[xb+t,zn-t],[xb+t,zs],[xb,zs]],[[xa,zn-t],[xb,zn-t],[xb,zn],[xa,zn]]].forEach(f=>add(prism(f,FFL,FFL+.006,mHaz,false)));
+ for(const f of [[[xa-.05,zn],[xa,zn],[xa,zs],[xa-.05,zs]],[[xb,zn],[xb+.05,zn],[xb+.05,zs],[xb,zs]]])add(prism(f,0,FFL,mFrame,false));
+ const lip=box(2.2,.025,.4,mPurlin);lip.position.set((xa+xb)/2,FFL-.012,zn+.2);add(lip);
+ for(const dx of [-1.15,1.15]){const b=box(.3,.35,.14,mFrame);b.position.set((xa+xb)/2+dx,FFL-.3,zn+.07);add(b);}}
+add(slab([[318.8,1597.1],[656,1597.1],[656,1713],[318.8,1713]],0,FFL,mPlinth));               // office block floor
+add(prism(rp(656,1597.1,943.8,1620.1),0,FFL,mPlinth));                                         // 3' plinth in front of S1/S2
+add(prism(rp(656,1620.1,686.8,1687.2),0,FFL,mPlinth));                                         // plinth strip beside office
+[[1687.2,1693.8,.75],[1693.8,1700.2,.5],[1700.2,1706.6,.25]].forEach(([a,b,f])=>add(prism(rp(656,a,686.8,b),0,FFL*f,mPlinth)));
+[[943.8,950.2,.8],[950.2,956.7,.6],[956.7,963,.4],[963,969.5,.2],[969.5,975.9,.05]].forEach(([a,b,f])=>add(prism(rp(a,1597.1,b,1620.1),0,FFL*f,mPlinth)));
+
+/* ---------- warehouse walls: brick dado + cladding to the roof line ---------- */
+function wh(fpPt){const fp=pp(fpPt);add(prism(fp,0,DADO,mMason));add(prism(fp,DADO,fp.map(p=>h(p[0])),mClad));}
+function bWall(x0,x1){const cuts=[x0,...(x0<810.15&&x1>810.15?[810.15]:[]),x1];for(let i=0;i<cuts.length-1;i++)wh([[cuts[i],1591.2],[cuts[i+1],1591.2],[cuts[i+1],1597.1],[cuts[i],1597.1]]);}
+wh([[318.8,448.6],[324.5,448.6],[324.5,1591.2],[318.8,1591.2]]);
+wh([[318.8,448.6],[810.15,448.6],[810.15,454.3],[318.8,454.3]]);
+wh([[810.15,448.6],[NE,448.6],[sIn(454.3),454.3],[810.15,454.3]]);
+wh([[NE,448.6],[SE,1597.1],[sIn(1597.1),1597.1],[sIn(448.6),448.6]]);
+bWall(318.8,S1a);bWall(S1b,S2a);bWall(S2b,S3a);
+wh([[S3b,1591.2],[sOut(1591.2),1591.2],[SE,1597.1],[S3b,1597.1]]);
+/* shutters S1, S2, S3 (partly raised) */
+const SH=[['S1',S1a,S1b,FFL,FFL+4.27],['S2',S2a,S2b,FFL,FFL+4.27],['S3',S3a,S3b,.03,4.88]];
+for(const [,x0,x1,bot,top] of SH){
+  const fp=rp(x0,1591.2,x1,1597.1);add(prism(fp,top,fp.map(p=>h(p[0])),mClad));
+  const W=X(x1)-X(x0),cx=(X(x0)+X(x1))/2,z=Z(1597.1);
+  const roll=new THREE.Mesh(new THREE.CylinderGeometry(.27,.27,W+.2,20),mShut);roll.rotation.z=Math.PI/2;roll.position.set(cx,top+.27,z+.3);roll.castShadow=true;add(roll);
+  const cur=box(W,1.35,.04,mShut);cur.position.set(cx,top-.675,z+.08);add(cur);
+  for(const gx of [X(x0)+.05,X(x1)-.05]){const g=box(.09,top-bot+.5,.14,mFrame);g.position.set(gx,(top+bot+.5)/2,z+.08);add(g);}
+}
+
+/* ---------- PEB frame: columns, rafters, purlins ---------- */
+const COLS=[...[454.3,615.1,775.8,936.6,1097.4,1258.2,1418.9,1579.7].map(y=>[324.5,y,336,y+11.5]),
+ ...[615.1,775.8,936.6,1097.4,1258.2,1418.9].map(y=>[801.5,y,818.8,y+11.5]),
+ ...[1945,1695,1445,1195,945,695,444,194].map(yi=>{const c=inIn(yi)-6;return[invX(c-13.5),invY(yi+9),invX(c+13.5),invY(yi-9)]}),
+ ...[484.5,644.4,804.4,964.4].map(x=>[x,454.3,x+11.5,465.8]),...[484.5,644.4,804.4,964.4,1172.6].map(x=>[x,1579.7,x+11.5,1591.2])];
+for(const [x0,y0,x1,y1] of COLS)add(prism(rp(x0,y0,x1,y1),0,h(X((x0+x1)/2))-.75,mSteel));
+const rows=[460.05,620.85,781.65,942.45,1103.25,1264,1424.7,1585.45],sc=[1120,1153.85,1187.65,1221.55,1255.35,1289.2,1323.05,1356.85];
+function rafter(xa,xb,z){const ya=h(xa)-.2,yb=h(xb)-.2,L=Math.hypot(xb-xa,yb-ya),m=box(L,.55,.2,mSteel);m.position.set((xa+xb)/2,(ya+yb)/2-.3,z);m.rotation.z=Math.atan2(yb-ya,xb-xa);add(m,G.roof);}
+rows.forEach((y,i)=>{rafter(XW+.2,XR,Z(y));rafter(XR,(inIn(mapY(y))-6)*IN,Z(y));});
+for(let x=XW+.45;x<X(1366);x+=1.5){
+  const xp=invX(x/IN);let yN=454.3;if(xp>sIn(454.3))yN=yAtIn(xp);
+  if(yN>1580)continue;const zN=Z(yN),zS=Z(1591.2),m=box(.07,.2,zS-zN,mPurlin);m.position.set(x,h(x)-.12,(zN+zS)/2);add(m,G.roof);
+}
+
+/* ---------- roof sheeting (toggle) ---------- */
+function plane(poly){const P=[],U=[];for(let k=1;k<poly.length-1;k++)for(const i of [0,k,k+1]){const[x,z]=poly[i];P.push(x,h(x)+.03,z);U.push(z,x);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.computeVertexNormals();const m=new THREE.Mesh(g,mRoof);m.castShadow=m.receiveShadow=true;return m;}
+const zN0=Z(448.6)-.35,zS0=Z(1597.1)+.35,slX=z=>outIn(-z/IN)*IN;
+add(plane([[XW-.35,zN0],[XR,zN0],[XR,zS0],[XW-.35,zS0]]),G.roof);
+add(plane([[XR,zN0],[slX(zN0)+.35,zN0],[slX(zS0)+.35,zS0],[XR,zS0]]),G.roof);
+{const r=box(.5,.1,zS0-zN0,mPurlin);r.position.set(XR,HR+.08,(zN0+zS0)/2);add(r,G.roof);}
+
+/* ---------- office block (between A and B) ---------- */
+const OW=(x0,y0,x1,y1,yb=FFL,yt=OFF,mat=mPlaster,grp=G.build)=>add(prism(rp(x0,y0,x1,y1),yb,yt,mat),grp);
+[[318.8,1664.9,324.5,1713],[318.8,1597.1,320.6,1664.9],[334.1,1597.1,339.9,1633.7],[339.9,1629.8,347.7,1633.7],[365,1597.1,368.8,1633.7],[386.2,1629.8,399.6,1633.7],
+ [399.6,1597.1,405.5,1664.9],[318.8,1664.9,401.6,1668.7],[401.6,1668.7,405.5,1707.2],[405.5,1627.9,426.8,1631],[444,1597.1,447.9,1684.1],
+ [324.5,1707.2,335.7,1713],[367.2,1707.2,378.5,1713],[401.6,1707.2,453.6,1713],[484.5,1707.2,519.4,1713],[557.9,1707.2,607.1,1713],[644.4,1707.2,656,1713],
+ [650.2,1624.1,656,1649.9],[650.2,1687.2,656,1713]].forEach(r=>OW(...r));
+function win(x0,y0,x1,y1,L=FFL,grp=G.build){
+  OW(x0,y0,x1,y1,L,L+.91,mPlaster,grp);OW(x0,y0,x1,y1,L+2.13,L+3.05,mPlaster,grp);
+  const ax=X(x1)-X(x0),az=Z(y1)-Z(y0),al=ax>az,cx=(X(x0)+X(x1))/2,cz=(Z(y0)+Z(y1))/2,w=al?ax:az;
+  const g=box(al?w:.03,1.22,al?.03:w,mGlass);g.position.set(cx,L+1.52,cz);g.castShadow=false;add(g,grp);
+  const s=box(al?w+.1:.32,.05,al?.32:w+.1,mSlab);s.position.set(cx,L+.9,cz);add(s,grp);
+  const mu=box(.05,1.22,.05,mFrame);mu.position.set(cx,L+1.52,cz);add(mu,grp);
+  for(const yy of [L+.93,L+2.11]){const f=box(al?w:.06,.04,al?.06:w,mFrame);f.position.set(cx,yy,cz);add(f,grp);}
+}
+win(335.7,1707.2,367.2,1713);win(453.6,1707.2,484.5,1713);win(519.4,1707.2,557.9,1713);win(607.1,1707.2,644.4,1713);win(650.2,1649.9,656,1687.2);
+[[378.5,1707.2,401.6,1713],[650.2,1597.1,656,1624.1],[347.7,1629.8,365,1633.7],[368.8,1629.8,386.2,1633.7],[426.8,1627.9,444,1631]].forEach(r=>OW(r[0],r[1],r[2],r[3],FFL+2.13,OFF));
+[[363.3,1616.3,364.1,1632],[369.6,1616.3,370.5,1632],[442.4,1613.8,443.2,1629.4],[399.9,1690,400.7,1711.3],[629,1597.9,654.3,1598.8]].forEach(r=>OW(...r,FFL,FFL+2.1,mWood));
+// fixtures
+OW(405.5,1631,420.9,1681.8,FFL,FFL+.9,mSlab);OW(405.8,1682.5,421.8,1700.8,FFL,FFL+1.75,mPurlin);
+[[346,1600,358,1609],[413,1600,425,1609]].forEach(r=>OW(...r,FFL,FFL+.42,mWhite));
+[[320.6,1602,327,1612],[320.6,1617,327,1627],[389,1600,397,1610]].forEach(r=>OW(...r,FFL+.75,FFL+.9,mWhite));
+/* ---------- first floor: terrace + labour room over the office (toggle "1st floor") ---------- */
+const FL2=OFF+.15,UP=G.up,UW=(x0,y0,x1,y1,yb=FL2,yt=FL2+3.05,mat=mPlaster)=>OW(x0,y0,x1,y1,yb,yt,mat,UP);
+add(prism(rp(318.8,1597.1,656,1713),OFF,FL2,mSlab),UP);                                           // terrace / labour-room floor slab
+UW(318.8,1710.1,444,1713,FL2,FL2+1);UW(318.8,1636,321.7,1713,FL2,FL2+1);                           // terrace parapet, open to the stair landing
+// labour room walls on the office below: door from the terrace, windows to the road and east
+[[444,1597.1,449.8,1625],[444,1651,449.8,1713],[449.8,1707.2,480,1713],[540,1707.2,575,1713],[635,1707.2,656,1713],[650.2,1597.1,656,1635],[650.2,1675,656,1707.2]].forEach(r=>UW(...r));
+UW(444,1625,449.8,1651,FL2+2.13);UW(449.8,1625,451,1650,FL2,FL2+2.1,mWood);
+win(480,1707.2,540,1713,FL2,UP);win(575,1707.2,635,1713,FL2,UP);win(650.2,1635,656,1675,FL2,UP);
+add(prism(rp(444,1597.1,656,1713),FL2+3.05,FL2+3.2,mSlab),G.roof);
+[[444,1710.1,656,1713],[653.1,1597.1,656,1713],[444,1597.1,446.9,1713]].forEach(r=>add(prism(rp(...r),FL2+3.2,FL2+3.8,mPlaster),G.roof));
+/* stair up to the office terrace (in the 4' passage) */
+{const E=[1706.6,1700.2,1693.8,1687.3,1681,1674.5,1668.1,1661.6,1655.3,1648.8,1642.3,1636],top=OFF+.15,r=top/12;
+ for(let k=0;k<11;k++)add(prism(rp(299.4,E[k+1],318.8,E[k]),0,(k+1)*r,mStair));
+ add(prism(rp(299.4,1591.2,318.8,1636),0,top,mStair));
+ add(bar(V([300.6,1706.6],r+.95),V([300.6,1636],top+.95),.025,mFrame));add(bar(V([300.6,1636],top+.95),V([300.6,1591.2],top+.95),.025,mFrame));
+ for(const y of [1706.6,1671,1636,1591.2]){const hh=y>=1636?r*(1+(1706.6-y)/(1706.6-1636)*11)+.95:top+.95;add(bar(V([300.6,y],y>=1636?hh-.95:top),V([300.6,y],hh),.02,mFrame));}
+}
+
+/* ---------- site details: bays, soakpit, bore ---------- */
+for(const [x0,x1] of [[710.2,771.9],[859.4,921]]){const g=new THREE.BufferGeometry().setFromPoints([[x0,1620.1],[x1,1620.1],[x1,1774.4],[x0,1774.4],[x0,1620.1]].map(p=>V(p,.045)));add(new THREE.Line(g,new THREE.LineBasicMaterial({color:0xffffff})));}
+{const s=new THREE.Mesh(new THREE.CylinderGeometry(1.52,1.52,.1,40),mSlab);s.position.copy(V([1087.7,1656.6],.06));s.receiveShadow=true;add(s);
+ const c=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.12,24),mFrame);c.position.copy(V([1087.7,1656.6],.07));add(c);
+ const b=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,.7,14),mPurlin);b.position.copy(W(747,72,.38));b.castShadow=true;add(b);
+ const bp=box(.6,.12,.6,mSlab);bp.position.copy(W(747,72,.06));add(bp);}
+
+/* ---------- vehicles (dashed outlines on the drawing) ---------- */
+const wheelG=new THREE.CylinderGeometry(1,1,1,18).rotateZ(Math.PI/2);
+const wheel=(r,w)=>{const m=new THREE.Mesh(wheelG,mFrame);m.scale.set(w,r,r);m.castShadow=true;return m};
+const mGD=M({color:0x1c252d,metalness:.5,roughness:.1});
+function ext(pts,depth,mat,bevel){const g=new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p=>new THREE.Vector2(p[0],p[1]))),bevel?{depth,bevelEnabled:true,bevelSize:.04,bevelThickness:.04,bevelSegments:2}:{depth,bevelEnabled:false});g.translate(0,0,-depth/2);g.rotateY(Math.PI/2);const m=new THREE.Mesh(g,mat);m.castShadow=m.receiveShadow=true;return m;}
+function car(col){const g=new THREE.Group(),mb=M({color:col,metalness:.6,roughness:.3});
+  g.add(ext([[-2.2,.32],[2.2,.32],[2.25,.72],[1.25,.9],[.55,1.38],[-1.2,1.4],[-2.05,.98],[-2.25,.72]],1.74,mb,true));
+  g.add(ext([[1.12,.94],[.53,1.32],[-1.15,1.34],[-1.9,.99]],1.86,mGD));
+  for(const sx of [-.86,.86])for(const sz of [-1.4,1.4]){const w=wheel(.34,.24);w.position.set(sx,.34,sz);g.add(w);}return g;}
+[[[710.2,771.9],0x3b3f45],[[859.4,921],0xe9e9e7]].forEach(([[a,b],col])=>{const c=car(col);c.position.copy(V([(a+b)/2,1697],0));G.veh.add(c);});
+{const zr=Z(1432.6),zf=Z(1741.1),L=zf-zr,o=new THREE.Group(),inr=new THREE.Group(),mCab=M({color:0xebe8e2,roughness:.4,metalness:.2}),mCont=M({color:0x565c63,map:rib,roughness:.5,metalness:.4});
+  const cab=box(2.45,2.5,2.2,mCab);cab.position.set(0,1.85,-1.1);inr.add(cab);
+  const ws=box(2.1,.95,.05,mGlass);ws.position.set(0,2.45,.01);inr.add(ws);
+  const ch=box(1.1,.3,L-.6,mFrame);ch.position.set(0,.85,-L/2);inr.add(ch);
+  const ct=box(2.5,2.75,L-2.6,mCont);ct.position.set(0,1.05+1.375,-2.4-(L-2.6)/2);inr.add(ct);
+  for(const z of [-1.4,-L+2.2,-L+3.4])for(const sx of [-1.02,1.02]){const w=wheel(.5,.34);w.position.set(sx,.5,z);inr.add(w);}
+  inr.position.z=1.4;o.add(inr);o.position.set((X(DKa)+X(DKb))/2,.03,zf-1.4);G.veh.add(o);}
+
+/* ---------- labels ---------- */
+const LABELS=[];
+const PRI={bub:5,big:5,asm:4,dim:3,room:2,road:1};
+function lab(text,cls,pos,grp,near=0){const d=document.createElement('div');d.className='lb '+cls;d.textContent=text;const o=new CSS2DObject(d);o.position.copy(pos);scene.add(o);LABELS.push({o,grp,near,pri:PRI[cls],high:cls==='road',up:false});return o;}
+/* ---------- dimensions exactly as written on the drawing ---------- */
+const DP=[];const seg=(a,b)=>DP.push(a.x,a.y,a.z,b.x,b.y,b.z);
+function tick(p,d){const c=Math.SQRT1_2,t=new THREE.Vector3((d.x-d.z)*c,0,(d.x+d.z)*c).multiplyScalar(.35);seg(p.clone().sub(t),p.clone().add(t));}
+function dim(a,b,text,y=.05){const A=a.isVector3?a.clone().setY(y):V(a,y),B=b.isVector3?b.clone().setY(y):V(b,y);seg(A,B);const d=B.clone().sub(A).normalize();tick(A,d);tick(B,d);if(text)lab(text,'dim',A.clone().lerp(B,.5).setY(y+.05),'dims');}
+const gx=[1,2,3,4,5,6,7,8].map(k=>GX[k]),gy='ABCDEFGHI'.split('').map(k=>GY[k]);
+dim([277,1759.4],[330.3,1759.4],'6\'-11"');
+['20\'-9"','20\'-9"','20\'-9"','20\'-9"','19\'-5"','7\'-7"','23\'-2"'].forEach((t,i)=>dim([gx[i],1759.4],[gx[i+1],1759.4],t));
+['20\'-9"','41\'-6"','62\'-3"','83\'','102\'-5"','110\'','133\'-2"'].forEach((t,i)=>dim([gx[i],1800],[gx[i+1],1800],t));
+['16\'-2"','20\'-10"','20\'-10"','20\'-10"','20\'-10"','20\'-10"','20\'-10"','20\'-10"'].forEach((t,i)=>dim([245,gy[i]],[245,gy[i+1]],t));
+['16\'-2"','37\'','57\'-10"','78\'-9"','99\'-7"','120\'-5"','141\'-3"','162\'-1"'].forEach((t,i)=>dim([172,gy[i]],[172,gy[i+1]],t));
+dim(W(-9,1953.6),W(inIn(1953.6),1953.6),'103\'-10"',FFL+.03);
+dim(W(-9,186),W(inIn(186),186),'134\'-3"',FFL+.03);
+dim([366.6,454.3],[366.6,1591.2],'147\'-5"',FFL+.03);
+dim([447.9,1678],[650.2,1678],'26\'-3"',FFL+.03);
+dim([618,1597.1],[618,1707.2],'14\'-4"',FFL+.03);
+dim([287.9,425],[318.8,425],'4\'');
+dim([299.4,1738],[318.8,1738],'2\'-6"');
+dim([276.8,1748],[299.4,1748],'2\'-11"');
+dim(W(-83+77/1968*17,72),W(747,72),'69\'-1" (boundary to bore)');
+dim(W(777,72),W(777,0),'6\'');
+dim([DKa,1405],[DKb,1405],'Dock cut 17\'-0" (scaled)',FFL+.03);dim([invX(mapX(DKa)-30),DKy],[invX(mapX(DKa)-30),1597.1],'22\'-4" (scaled)',FFL+.03);
+{const p=V([300,438],0),q=p.clone().setY(EAVE);seg(p,q);seg(p.clone().add(new THREE.Vector3(-.3,0,0)),p.clone().add(new THREE.Vector3(.3,0,0)));seg(q.clone().add(new THREE.Vector3(-.3,0,0)),q.clone().add(new THREE.Vector3(.3,0,0)));
+ lab('Eave 29\'-6" · assumed','asm',p.clone().setY(EAVE/2),'dims');lab('Ridge ≈35\'-11" · assumed','asm',new THREE.Vector3(XR,HR+1.1,Z(448.6)),'dims');}
+// grid lines, bubbles and leaders
+{const gp=[];
+ gx.forEach((x,i)=>{let yN=454.3;if(x>sIn(454.3))yN=yAtIn(x);gp.push(V([x,yN],FFL+.012),V([x,1591.2],FFL+.012));seg(V([x,1713],.04),V([x,1825],.04));lab(String(i+1),'bub',V([x,1838],.05),'dims');});
+ gy.slice(1).forEach((y,i)=>{gp.push(V([324.5,y],FFL+.012),V([sIn(y),y],FFL+.012));});
+ gy.forEach((y,i)=>{seg(V([122,y],.04),V([276.8,y],.04));lab('ABCDEFGHI'[i],'bub',V([110,y],.05),'dims');});
+ const g=new THREE.BufferGeometry().setFromPoints(gp);const l=new THREE.LineSegments(g,new THREE.LineDashedMaterial({color:0x6b6b66,dashSize:1.2,gapSize:.6,transparent:true,opacity:.7}));l.computeLineDistances();G.dims.add(l);}
+{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(DP,3));G.dims.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x161616})));}
+// names from the drawing
+lab('WAREHOUSE\n18,850 sq. ft. (with office)','big',V([870,1030],FFL+.3),'labels').element.style.whiteSpace='pre';
+[['Office',548,1650,FFL+.4,70],['Security Room',363,1692,FFL+.4,40],['Pantry',428,1660,FFL+.4,32],['Office Toilet',424,1612,FFL+.4,32],['WC',352,1614,FFL+.4,28],['Bath',378,1612,FFL+.4,28],["Worker's Toilet",369,1650,FFL+.4,32],['Stair up',309,1690,1.4,45],
+ ['Parking',960,1690,.1,90],['Bore',806,1690,.1,60],['Soakpit',1088,1656,.2,90],['Dock cut',1249,1505,.4,90]].forEach(([t,x,y,hh,n])=>lab(t,'room',V([x,y],hh),'labels',n));
+[['S1 · 12\'-0"',(S1a+S1b)/2,FFL+5.2],['S2 · 12\'-0"',(S2a+S2b)/2,FFL+5.2],['S3 · 15\'-0"',(S3a+S3b)/2,5.9]].forEach(([t,x,hh])=>lab(t,'room',V([x,1600],hh),'labels'));
+lab('Labour room · 1st floor','room',V([548,1652],FL2+.5),'labels',110);lab('Terrace','room',V([385,1650],FL2+.3),'labels',70);LABELS.slice(-2).forEach(L=>L.up=true);
+lab("4' wide passage",'room',V([303,1150],.3),'labels',120);
+lab('12 mt. wide road','road',V([560,1905],.05),'labels');lab('Canal Road','road',V([1452,1100],.05),'labels');
+
+LABELS.sort((a,b)=>b.pri-a.pri);
+/* ---------- views & toggles ---------- */
+const state={dims:true,labels:true,roof:true,upper:true,vehicles:true};
+function apply(){G.dims.visible=state.dims;G.roof.visible=state.roof;G.up.visible=state.upper;G.veh.visible=state.vehicles;
+  for(const L of LABELS)L.o.visible=L.grp==='dims'?state.dims:state.labels;
+  for(const L of LABELS)if(L.up&&!state.upper)L.o.visible=false;
+  document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',state[b.dataset.t]));dirty=true;}
+const fit=(w,hh,fov)=>{const t=Math.tan(THREE.MathUtils.degToRad(fov/2));return Math.max(hh/2/t,w/2/(t*camera.aspect));};
+const VIEWS={
+  aerial:()=>({fov:40,t:new THREE.Vector3(20,0,-19),p:new THREE.Vector3(20,0,-19).add(new THREE.Vector3(-.42,.78,.74).normalize().multiplyScalar(fit(camera.aspect<1?56:74,70,40))),roof:true}),
+  road:()=>({fov:45,t:new THREE.Vector3(22,5,-12),p:new THREE.Vector3(2,5.5,15),roof:true}),
+  plan:()=>({fov:22,t:new THREE.Vector3(16.5,0,-22.5),p:new THREE.Vector3(16.5,fit(58,68,22),-22.49),roof:false,up:false}),
+  dock:()=>{const cx=(X(DKa)+X(DKb))/2;return{fov:50,t:new THREE.Vector3(cx,.6,Z(1540)),p:new THREE.Vector3(cx-9,FFL+6.5,Z(1330)),roof:false};},
+  inside:()=>({fov:55,t:new THREE.Vector3(12,FFL+3,-17),p:new THREE.Vector3(3.5,FFL+1.7,-8.5),roof:true})};
+let tw=null,dirty=true,cur='aerial';
+function go(name,instant){cur=name;const v=VIEWS[name]();state.roof=v.roof;state.upper=v.up!==false;apply();
+  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===name));
+  if(instant||reduce){camera.position.copy(v.p);controls.target.copy(v.t);camera.fov=v.fov;camera.updateProjectionMatrix();dirty=true;return;}
+  tw={p0:camera.position.clone(),t0:controls.target.clone(),p1:v.p,t1:v.t,f0:camera.fov,f1:v.fov,s:performance.now(),d:1100};}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>go(b.dataset.view));
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{state[b.dataset.t]=!state[b.dataset.t];apply();});
+
+function resize(){const w=stage.clientWidth,hh=stage.clientHeight;renderer.setSize(w,hh,false);css.setSize(w,hh);camera.aspect=w/hh;camera.updateProjectionMatrix();for(const L of LABELS)L.w=0;dirty=true;}
+new ResizeObserver(resize).observe(stage);resize();go('aerial',true);apply();
+controls.addEventListener('start',()=>{tw=null});
+const tmp=new THREE.Vector3();
+function loop(now){
+  requestAnimationFrame(loop);
+  if(tw){const k=Math.min(1,(now-tw.s)/tw.d),e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;camera.position.lerpVectors(tw.p0,tw.p1,e);controls.target.lerpVectors(tw.t0,tw.t1,e);camera.fov=tw.f0+(tw.f1-tw.f0)*e;camera.updateProjectionMatrix();if(k>=1)tw=null;dirty=true;}
+  if(controls.update())dirty=true;
+  if(!dirty)return;dirty=false;
+  renderer.render(scene,camera);css.render(scene,camera);
+  {const W=stage.clientWidth,H=stage.clientHeight,placed=[];
+   for(const L of LABELS){if(!L.o.visible)continue;const el=L.o.element;let show=true;L.o.getWorldPosition(tmp);
+     if(L.near&&camera.position.distanceTo(tmp)>=L.near)show=false;
+     if(L.high&&camera.position.y<14)show=false;
+     const p=tmp.project(camera);if(p.z>1)show=false;
+     if(!L.w){L.w=el.offsetWidth;L.h=el.offsetHeight;if(!L.w)dirty=true;}
+     if(show&&L.w){const x=(p.x+1)/2*W,y=(1-p.y)/2*H,r=[x-L.w/2-2,y-L.h/2-2,x+L.w/2+2,y+L.h/2+2];
+       for(const q of placed)if(r[0]<q[2]&&r[2]>q[0]&&r[1]<q[3]&&r[3]>q[1]){show=false;break;}
+       if(show)placed.push(r);}
+     el.style.opacity=show?1:0;}}
+  const ld=document.getElementById('loader');if(ld.style.display!=='none')ld.style.display='none';
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
